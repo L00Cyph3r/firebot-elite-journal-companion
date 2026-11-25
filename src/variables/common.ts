@@ -1,10 +1,7 @@
-import { ReplaceVariable} from "@crowbartools/firebot-types";
+import firebot, {ReplaceVariable} from "@crowbartools/firebot-types";
 import {EVENT_SOURCE_ID, VARIABLE_PREFIX} from "../constants";
-import {FirebotFSDJumpEvent, FirebotScreenshotEvent} from "../events/travel";
+import {JournalReader} from "../reader";
 import {JournalEventType} from "../journal-events";
-import {FSDJumpEvent} from "../journal-events/travel";
-import {FirebotLocationEvent, FirebotWingAddEvent} from "../events/common";
-import {WingAddEvent} from "../journal-events/common";
 
 export class CommanderNameVariable {
     static value: string;
@@ -12,8 +9,8 @@ export class CommanderNameVariable {
     public static getVariable(): ReplaceVariable {
         return {
             definition: {
-                handle: `${VARIABLE_PREFIX}CommanderName`,
-                description: "The name of the commander.",
+                handle: `${VARIABLE_PREFIX}${this.name.replaceAll('Variable', '')}`,
+                description: "The name of the current commander.",
                 possibleDataOutput: ["text"],
                 categories: ["integrations"],
             },
@@ -34,31 +31,10 @@ export class SystemNameVariable {
     public static getVariable(): ReplaceVariable {
         return {
             definition: {
-                handle: `${VARIABLE_PREFIX}SystemName`,
+                handle: `${VARIABLE_PREFIX}${this.name.replaceAll('Variable', '')}`,
                 description: "The name of the last known system.",
                 possibleDataOutput: ["text"],
                 categories: ["integrations", "trigger based"],
-                // triggers: {
-                //     event: [
-                //         `${EVENT_SOURCE_ID}:${FirebotFSDJumpEvent.id}`,
-                //         `${EVENT_SOURCE_ID}:${FirebotLocationEvent.id}`,
-                //     ],
-                //     command: true,
-                //     control_deck: true,
-                //     api: true,
-                //     channel_reward: true,
-                //     counter: true,
-                //     custom_script: true,
-                //     hotkey: true,
-                //     overlay_widget: true,
-                //     power_up: true,
-                //     preset: true,
-                //     quick_action: true,
-                //     scheduled_task: true,
-                //     startup_script: false,
-                //     timer: true,
-                //     manual: true
-                // }
             },
             evaluator: async () => {
                 return this.value;
@@ -67,74 +43,23 @@ export class SystemNameVariable {
     }
 
     public static setVariable(newValue: string) {
-        this.value = newValue;
-    }
-}
-
-export class DockedVariable {
-    static value: boolean;
-
-    public static getVariable(): ReplaceVariable {
-        return {
-            definition: {
-                handle: `${VARIABLE_PREFIX}Docked`,
-                description: "The name of the last known system.",
-                possibleDataOutput: ["bool"],
-                categories: ["integrations"],
-            },
-            evaluator: async () => {
-                return this.value;
-            }
+        if (this.value !== newValue && JournalReader.isLive) {
+            firebot.events.trigger(EVENT_SOURCE_ID, JournalEventType.Location).finally();
         }
-    }
-
-    public static setVariable(newValue: boolean) {
-        this.value = newValue;
+        SystemNameVariable.value = newValue;
     }
 }
 
-export class ScreenshotFilenameVariable {
-    static value: string;
-
-    public static getVariable(): ReplaceVariable {
-        return {
-            definition: {
-                handle: `${VARIABLE_PREFIX}ScreenshotFilename`,
-                description: `Filename of the high-res screenshot.<br>Filename example: '\\ED_Pictures\\HighResScreenShot_2026-11-19_22-09-25.bmp'`,
-                possibleDataOutput: ["text"],
-                categories: ["trigger based"],
-                triggers: {
-                    event: [
-                        `${EVENT_SOURCE_ID}:${FirebotScreenshotEvent.id}`
-                    ]
-                }
-            },
-            evaluator: async () => {
-                return this.value;
-            }
-        }
-    }
-
-    public static setVariable(newValue: string) {
-        this.value = newValue;
-    }
-}
-
-export class WingMemberVariable {
+export class GameModeVariable {
     static value: string;
 
     public static getVariable(): ReplaceVariable {
         return {
             definition: {
                 handle: `${VARIABLE_PREFIX}${this.name.replaceAll('Variable', '')}`,
-                description: "Wing member's name",
+                description: "The last known game mode (MainGame, Operations).",
                 possibleDataOutput: ["text"],
-                categories: ["trigger based"],
-                triggers: {
-                    event: [
-                        `${EVENT_SOURCE_ID}:${FirebotWingAddEvent.id}`
-                    ]
-                }
+                categories: ["integrations", "trigger based"],
             },
             evaluator: async () => {
                 return this.value;
@@ -146,4 +71,3 @@ export class WingMemberVariable {
         this.value = newValue;
     }
 }
-

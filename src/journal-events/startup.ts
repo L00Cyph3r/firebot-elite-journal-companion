@@ -1,9 +1,5 @@
 import {JournalEvent} from "./index";
 
-// { "timestamp":"2026-10-23T23:04:23Z", "event":"Commander", "FID":"F7637318", "Name":"L00_Cyph3r" }
-export type CommanderEvent = JournalEvent & {
-    Name: string;
-}
 export type RankEvent = JournalEvent & {
     Combat: number;
     Trade: number;

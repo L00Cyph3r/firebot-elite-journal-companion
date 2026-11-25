@@ -90,4 +90,4 @@ const main = async () => {
   await requestPluginReload(pluginName);
 };
 
-main();
+main().finally();

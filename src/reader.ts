@@ -4,49 +4,48 @@ import firebot from "@crowbartools/firebot-types";
 import {FSWatcher, PathLike} from "node:fs";
 import * as readline from "node:readline";
 import {JournalEvent, JournalEventType} from "./journal-events";
-import {CommanderNameVariable} from "./variables/common";
-import {CommanderEvent} from "./journal-events/startup";
-import {
-    ApproachBodyEvent,
-    ApproachSettlementEvent,
-    DisembarkEvent,
-    DockedEvent,
-    DockSRVEvent,
-    EmbarkEvent,
-    FSDJumpEvent,
-    LaunchSRVEvent, LaunchVesselEvent,
-    LeaveBodyEvent,
-    LiftoffEvent,
-    LocationEvent,
-    StartJumpEvent,
-    SupercruiseExitEvent,
-    TouchdownEvent,
-    UndockedEvent
-} from "./journal-events/travel";
-import {
-    CommitCrimeEvent,
-    DiedEvent,
-    HeatDamageEvent,
-    HeatWarningEvent,
-    InterdictedEvent,
-    InterdictionEvent,
-    ShieldStateEvent
-} from "./journal-events/combat";
-import {
-    DockingCancelledEvent,
-    DockingDeniedEvent,
-    DockingGrantedEvent,
-    DockingRequestedEvent,
-    DockingTimeoutEvent
-} from "./journal-events/station-service";
-import {
-    ScreenshotEvent,
-    SelfDestructEvent,
-    WingAddEvent,
-    WingInviteEvent,
-    WingJoinEvent,
-    WingLeaveEvent
-} from "./journal-events/common";
+import {NavRouteReader} from "./navroute";
+import {FriendsEvent, FriendsJournalEvent} from "./events/friends";
+import {CommanderEvent, CommanderJournalEvent} from "./events/commander";
+import {WingAddEvent, WingAddJournalEvent} from "./events/wingadd";
+import {WingInviteEvent, WingInviteJournalEvent} from "./events/winginvite";
+import {WingJoinEvent, WingJoinJournalEvent} from "./events/wingjoin";
+import {WingLeaveEvent, WingLeaveJournalEvent} from "./events/wingleave";
+import {SelfDestructEvent, SelfDestructJournalEvent} from "./events/selfdestruct";
+import {CommitCrimeEvent, CommitCrimeJournalEvent} from "./events/commitcrime";
+import {DiedEvent, DiedJournalEvent} from "./events/died";
+import {HeatWarningEvent, HeatWarningJournalEvent} from "./events/heatwarning";
+import {InterdictedEvent, InterdictedJournalEvent} from "./events/interdicted";
+import {HeatDamageEvent, HeatDamageJournalEvent} from "./events/heatdamage";
+import {ShieldStateEvent, ShieldStateJournalEvent} from "./events/shieldstate";
+import {InterdictionEvent, InterdictionJournalEvent} from "./events/interdiction";
+import {DockingCancelledEvent, DockingCancelledJournalEvent} from "./events/dockingcancelled";
+import {DockingDeniedEvent, DockingDeniedJournalEvent} from "./events/dockingdenied";
+import {DockingGrantedEvent, DockingGrantedJournalEvent} from "./events/dockinggranted";
+import {DockingRequestedEvent, DockingRequestedJournalEvent} from "./events/dockingrequested";
+import {DockingTimeoutEvent, DockingTimeoutJournalEvent} from "./events/dockingtimeout";
+import {ScanEvent, ScanJournalEvent} from "./events/scan";
+import {StartJumpEvent, StartJumpJournalEvent} from "./events/startjump";
+import {FSDJumpEvent, FSDJumpJournalEvent} from "./events/fsdjump";
+import {LocationEvent, LocationJournalEvent} from "./events/location";
+import {DockedEvent, DockedJournalEvent} from "./events/docked";
+import {UndockedEvent, UndockedJournalEvent} from "./events/undocked";
+import {ApproachBodyEvent, ApproachBodyJournalEvent} from "./events/approachbody";
+import {ApproachSettlementEvent, ApproachSettlementJournalEvent} from "./events/approachsettlement";
+import {DisembarkEvent, DisembarkJournalEvent} from "./events/disembark";
+import {DockSRVEvent, DockSRVJournalEvent} from "./events/docksrv";
+import {EmbarkEvent, EmbarkJournalEvent} from "./events/embark";
+import {NavRouteEvent, NavRouteJournalEvent} from "./events/navroute";
+import {NavRouteClearEvent, NavRouteClearJournalEvent} from "./events/navrouteclear";
+import {SupercruiseExitEvent, SupercruiseExitJournalEvent} from "./events/supercruiseexit";
+import {TouchdownEvent, TouchdownJournalEvent} from "./events/touchdown";
+import {LaunchSRVEvent, LaunchSRVJournalEvent} from "./events/launchsrv";
+import {LaunchVesselEvent, LaunchVesselJournalEvent} from "./events/launchvessel";
+import {LeaveBodyEvent, LeaveBodyJournalEvent} from "./events/leavebody";
+import {LiftoffEvent, LiftoffJournalEvent} from "./events/liftoff";
+import {ScreenshotEvent, ScreenshotJournalEvent} from "./events/screenshot";
+import {GameModeChangeEvent, GameModeChangeJournalEvent} from "./events/gamemodechange";
+import {SupercruiseEntryEvent, SupercruiseEntryJournalEvent} from "./events/supercruiseentry";
 
 export class JournalReader {
     private readonly journalDirectory: PathLike;
@@ -60,6 +59,7 @@ export class JournalReader {
     private queuedRead: boolean = false;
     private debounceTimer: any | undefined;
     private readonly pollIntervalMs: number;
+    private navRouteReader: NavRouteReader | undefined;
 
     constructor(journalDirectory: string, pollIntervalMs: number = 10000) {
         this.journalDirectory = journalDirectory;
@@ -67,7 +67,7 @@ export class JournalReader {
         let maybeJournal = this.getLatestJournalFile();
         if (!maybeJournal) {
             firebot.logger.warn('No journal file found in directory');
-            return;
+            throw new Error('No journal file found in directory');
         }
         this.currentJournalPath = maybeJournal;
         this.setActiveJournalFile(maybeJournal);
@@ -77,6 +77,7 @@ export class JournalReader {
         try {
             await this.processCurrentStream();
             JournalReader.isLive = true;
+            this.navRouteReader = new NavRouteReader(this.journalDirectory);
             firebot.logger.info(`Read the initial journal until: ${this.currentJournalOffset} bytes`);
         } catch (err) {
             firebot.logger.error(`Error processing initial journal stream: ${err}`);
@@ -102,8 +103,10 @@ export class JournalReader {
         try {
             this.watcher = fs.watch(this.currentJournalPath.toString(), {
                 persistent: true,
-            }, (eventType, filename) => {
-                firebot.logger.debug(`Watch event: ${eventType} - ${filename ?? 'unknown'}`);
+            }, (_eventType, filename) => {
+                if (filename && !this.currentJournalPath.toString().includes(filename)) {
+                    return;
+                }
                 if (this.debounceTimer) {
                     clearTimeout(this.debounceTimer);
                 }
@@ -171,7 +174,7 @@ export class JournalReader {
                 });
 
                 for await (const line of rl) {
-                    JournalReader.processLine(line);
+                    this.processLine(line);
                 }
 
                 this.currentJournalOffset = startOffset + stream.bytesRead;
@@ -252,7 +255,7 @@ export class JournalReader {
                 }
             });
             journalFiles.sort((a, b) => {
-                return a.localeCompare(b);
+                return fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs;
             });
             return journalFiles;
         } catch (error) {
@@ -261,7 +264,7 @@ export class JournalReader {
         }
     }
 
-    private static processLine(line: string): void {
+    private processLine(line: string): void {
         if (!line || !line.trim()) {
             return;
         }
@@ -273,10 +276,10 @@ export class JournalReader {
                 case JournalEventType.AppliedToSquadron:
                     break;
                 case JournalEventType.ApproachBody:
-                    ApproachBodyEvent.constructor(<ApproachBodyEvent>data);
+                    new ApproachBodyEvent(<ApproachBodyJournalEvent>data);
                     break;
                 case JournalEventType.ApproachSettlement:
-                    ApproachSettlementEvent.constructor(<ApproachSettlementEvent>data);
+                    new ApproachSettlementEvent(<ApproachSettlementJournalEvent>data);
                     break;
                 case JournalEventType.Backpack:
                     break;
@@ -353,10 +356,10 @@ export class JournalReader {
                 case JournalEventType.ColonisationContribution:
                     break;
                 case JournalEventType.Commander:
-                    CommanderNameVariable.setVariable((<CommanderEvent>data).Name);
+                    new CommanderEvent(<CommanderJournalEvent>data);
                     break;
                 case JournalEventType.CommitCrime:
-                    CommitCrimeEvent.constructor(<CommitCrimeEvent>data);
+                    new CommitCrimeEvent(<CommitCrimeJournalEvent>data);
                     break;
                 case JournalEventType.CommunityGoal:
                     break;
@@ -387,42 +390,42 @@ export class JournalReader {
                 case JournalEventType.DataScanned:
                     break;
                 case JournalEventType.Died:
-                    DiedEvent.constructor(<DiedEvent>data);
+                    new DiedEvent(<DiedJournalEvent>data);
                     break;
                 case JournalEventType.DiscoveryScan:
                     break;
                 case JournalEventType.Disembark:
-                    DisembarkEvent.constructor(<DisembarkEvent>data);
+                    new DisembarkEvent(<DisembarkJournalEvent>data);
                     break;
                 case JournalEventType.Docked:
-                    DockedEvent.constructor(<DockedEvent>data);
+                    new DockedEvent(<DockedJournalEvent>data);
                     break;
                 case JournalEventType.DockFighter:
                     break;
                 case JournalEventType.DockingCancelled:
-                    DockingCancelledEvent.constructor(<DockingCancelledEvent>data);
+                    new DockingCancelledEvent(<DockingCancelledJournalEvent>data);
                     break;
                 case JournalEventType.DockingDenied:
-                    DockingDeniedEvent.constructor(<DockingDeniedEvent>data);
+                    new DockingDeniedEvent(<DockingDeniedJournalEvent>data);
                     break;
                 case JournalEventType.DockingGranted:
-                    DockingGrantedEvent.constructor(<DockingGrantedEvent>data);
+                    new DockingGrantedEvent(<DockingGrantedJournalEvent>data);
                     break;
                 case JournalEventType.DockingRequested:
-                    DockingRequestedEvent.constructor(<DockingRequestedEvent>data);
+                    new DockingRequestedEvent(<DockingRequestedJournalEvent>data);
                     break;
                 case JournalEventType.DockingTimeout:
-                    DockingTimeoutEvent.constructor(<DockingTimeoutEvent>data);
+                    new DockingTimeoutEvent(<DockingTimeoutJournalEvent>data);
                     break;
                 case JournalEventType.DockSRV:
-                    DockSRVEvent.constructor(<DockSRVEvent>data);
+                    new DockSRVEvent(<DockSRVJournalEvent>data);
                     break;
                 case JournalEventType.DropshipDeploy:
                     break;
                 case JournalEventType.EjectCargo:
                     break;
                 case JournalEventType.Embark:
-                    EmbarkEvent.constructor(<EmbarkEvent>data);
+                    new EmbarkEvent(<EmbarkJournalEvent>data);
                     break;
                 case JournalEventType.EndCrewSession:
                     break;
@@ -447,9 +450,10 @@ export class JournalReader {
                 case JournalEventType.Fileheader:
                     break;
                 case JournalEventType.Friends:
+                    new FriendsEvent(<FriendsJournalEvent>data);
                     break;
                 case JournalEventType.Location:
-                    LocationEvent.constructor(<LocationEvent>data);
+                    new LocationEvent(<LocationJournalEvent>data);
                     break;
                 case JournalEventType.MarketBuy:
                     break;
@@ -502,8 +506,13 @@ export class JournalReader {
                 case JournalEventType.NavBeaconScan:
                     break;
                 case JournalEventType.NavRouteClear:
+                    new NavRouteClearEvent(<NavRouteClearJournalEvent>data);
+                    this.navRouteReader?.clear();
+                    this.navRouteReader = undefined;
                     break;
                 case JournalEventType.NavRoute:
+                    this.navRouteReader = new NavRouteReader(this.journalDirectory);
+                    new NavRouteEvent(<NavRouteJournalEvent>data);
                     break;
                 case JournalEventType.NpcCrewPaidWage:
                     break;
@@ -578,14 +587,15 @@ export class JournalReader {
                 case JournalEventType.ScanOrganic:
                     break;
                 case JournalEventType.Scan:
+                    new ScanEvent(<ScanJournalEvent>data);
                     break;
                 case JournalEventType.Screenshot:
-                    ScreenshotEvent.constructor(<ScreenshotEvent>data);
+                    new ScreenshotEvent(<ScreenshotJournalEvent>data);
                     break;
                 case JournalEventType.SearchAndRescue:
                     break;
                 case JournalEventType.SelfDestruct:
-                    SelfDestructEvent.constructor(<SelfDestructEvent>data);
+                    new SelfDestructEvent(<SelfDestructJournalEvent>data);
                     break;
                 case JournalEventType.SellDrones:
                     break;
@@ -600,7 +610,7 @@ export class JournalReader {
                 case JournalEventType.SetUserShipName:
                     break;
                 case JournalEventType.StartJump:
-                    StartJumpEvent.constructor(<StartJumpEvent>data);
+                    new StartJumpEvent(<StartJumpJournalEvent>data);
                     break;
                 case JournalEventType.Statistics:
                     break;
@@ -613,9 +623,10 @@ export class JournalReader {
                 case JournalEventType.SupercruiseDestinationDrop:
                     break;
                 case JournalEventType.SupercruiseEntry:
+                    new SupercruiseEntryEvent(<SupercruiseEntryJournalEvent>data);
                     break;
                 case JournalEventType.SupercruiseExit:
-                    SupercruiseExitEvent.constructor(<SupercruiseExitEvent>data);
+                    new SupercruiseExitEvent(<SupercruiseExitJournalEvent>data);
                     break;
                 case JournalEventType.SwitchSuitLoadout:
                     break;
@@ -626,12 +637,12 @@ export class JournalReader {
                 case JournalEventType.TechnologyBroker:
                     break;
                 case JournalEventType.Touchdown:
-                    TouchdownEvent.constructor(<TouchdownEvent>data);
+                    new TouchdownEvent(<TouchdownJournalEvent>data);
                     break;
                 case JournalEventType.UnderAttack:
                     break;
                 case JournalEventType.Undocked:
-                    UndockedEvent.constructor(<UndockedEvent>data);
+                    new UndockedEvent(<UndockedJournalEvent>data);
                     break;
                 case JournalEventType.UseConsumable:
                     break;
@@ -640,19 +651,19 @@ export class JournalReader {
                 case JournalEventType.VehicleSwitch:
                     break;
                 case JournalEventType.WingAdd:
-                    WingAddEvent.constructor(<WingAddEvent>data);
+                    new WingAddEvent(<WingAddJournalEvent>data);
                     break;
                 case JournalEventType.WingInvite:
-                    WingInviteEvent.constructor(<WingInviteEvent>data);
+                    new WingInviteEvent(<WingInviteJournalEvent>data);
                     break;
                 case JournalEventType.WingJoin:
-                    WingJoinEvent.constructor(<WingJoinEvent>data);
+                    new WingJoinEvent(<WingJoinJournalEvent>data);
                     break;
                 case JournalEventType.WingLeave:
-                    WingLeaveEvent.constructor(<WingLeaveEvent>data);
+                    new WingLeaveEvent(<WingLeaveJournalEvent>data);
                     break;
                 case JournalEventType.FSDJump:
-                    FSDJumpEvent.constructor(<FSDJumpEvent>data);
+                    new FSDJumpEvent(<FSDJumpJournalEvent>data);
                     break;
                 case JournalEventType.FSDTarget:
                     break;
@@ -667,22 +678,23 @@ export class JournalReader {
                 case JournalEventType.FuelScoop:
                     break;
                 case JournalEventType.GameModeChange:
+                    new GameModeChangeEvent(<GameModeChangeJournalEvent>data);
                     break;
                 case JournalEventType.HeatWarning:
-                    HeatWarningEvent.constructor(<HeatWarningEvent>data);
+                    new HeatWarningEvent(<HeatWarningJournalEvent>data);
                     break;
                 case JournalEventType.HullDamage:
                     break;
                 case JournalEventType.Innocent:
                     break;
                 case JournalEventType.Interdicted:
-                    InterdictedEvent.constructor(<InterdictedEvent>data);
+                    new InterdictedEvent(<InterdictedJournalEvent>data);
                     break;
                 case JournalEventType.HeatDamage:
-                    HeatDamageEvent.constructor(<HeatDamageEvent>data);
+                    new HeatDamageEvent(<HeatDamageJournalEvent>data);
                     break;
                 case JournalEventType.ShieldState:
-                    ShieldStateEvent.constructor(<ShieldStateEvent>data);
+                    new ShieldStateEvent(<ShieldStateJournalEvent>data);
                     break;
                 case JournalEventType.ShipLocker:
                     break;
@@ -709,7 +721,7 @@ export class JournalReader {
                 case JournalEventType.SquadronStartup:
                     break;
                 case JournalEventType.Interdiction:
-                    InterdictionEvent.constructor(<InterdictionEvent>data);
+                    new InterdictionEvent(<InterdictionJournalEvent>data);
                     break;
                 case JournalEventType.JetConeBoost:
                     break;
@@ -722,16 +734,16 @@ export class JournalReader {
                 case JournalEventType.LaunchFighter:
                     break;
                 case JournalEventType.LaunchSRV:
-                    LaunchSRVEvent.constructor(<LaunchSRVEvent>data);
+                    new LaunchSRVEvent(<LaunchSRVJournalEvent>data);
                     break;
                 case JournalEventType.LaunchVessel:
-                    LaunchVesselEvent.constructor(<LaunchVesselEvent>data);
+                    new LaunchVesselEvent(<LaunchVesselJournalEvent>data);
                     break;
                 case JournalEventType.LeaveBody:
-                    LeaveBodyEvent.constructor(<LeaveBodyEvent>data);
+                    new LeaveBodyEvent(<LeaveBodyJournalEvent>data);
                     break;
                 case JournalEventType.Liftoff:
-                    LiftoffEvent.constructor(<LiftoffEvent>data);
+                    new LiftoffEvent(<LiftoffJournalEvent>data);
                     break;
                 case JournalEventType.LoadGame:
                     break;

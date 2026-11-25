@@ -1,8 +1,8 @@
 {
   "name": "firebot-elite-dangerous-journal-companion",
   "pluginOutputName": "elite-dangerous-journal-companion",
-  "version": "0.2.0",
-  "description": "Firebot companion for the Elite: Dangerous <b>Journal</b>",
+  "version": "0.2.3",
+  "description": "Firebot companion for the Elite: Dangerous Journal",
   "main": "",
   "scripts": {
     "build": "tsdown",

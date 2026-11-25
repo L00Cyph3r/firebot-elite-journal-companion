@@ -1,0 +1,34 @@
+import {JournalEvent, JournalEventDefinition, JournalEventProperty, JournalEventType} from "../journal-events";
+import {JournalReader} from "../reader";
+import firebot, {EventDefinition, EventFilter, ReplaceVariable} from "@crowbartools/firebot-types";
+import {EVENT_SOURCE_ID, PLUGIN_SHORT_NAME} from "../constants";
+
+// { "timestamp":"2025-04-10T17:55:30Z", "event":"WingLeave" }
+export type WingLeaveJournalEvent = JournalEvent;
+
+export class WingLeaveEvent extends JournalEventDefinition<WingLeaveEvent> {
+    static value: WingLeaveJournalEvent;
+    public static properties: Record<string, JournalEventProperty> = {}
+
+    constructor(event: WingLeaveJournalEvent) {
+        super(event);
+        WingLeaveEvent.value = event;
+        if (JournalReader.isLive) firebot.events.trigger(EVENT_SOURCE_ID, JournalEventType.WingLeave, event).finally();
+    }
+
+    public static FirebotEvent(): EventDefinition {
+        return {
+            id: `${this.name.replaceAll('Event', '')}`,
+            description: "When you leave a wing.",
+            name: `${PLUGIN_SHORT_NAME}: ${this.name.replaceAll('Event', '')}`
+        }
+    }
+
+    public static FirebotVariables(): ReplaceVariable[] {
+        return []
+    }
+
+    public static FirebotFilters(): EventFilter[] {
+        return this.DefaultFirebotFilters();
+    }
+}

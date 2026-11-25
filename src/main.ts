@@ -1,60 +1,59 @@
-import firebot, {
-    Plugin,
-    TriggeredEvent,
-    Notification,
-    NotificationType,
-    ReplaceVariable, EventFilter, EventData
-} from "@crowbartools/firebot-types";
-import ReplaceVariableManager from "@crowbartools/firebot-types"
+import firebot, {Plugin} from "@crowbartools/firebot-types";
 
 import packageInfo from '../package.json';
-import {PluginEventHandler} from "@crowbartools/firebot-types/types/plugin-api";
 import fs from "fs";
 import {
-    CommanderNameVariable,
-    ScreenshotFilenameVariable,
+    CommanderNameVariable, GameModeVariable,
     SystemNameVariable,
-    WingMemberVariable
 } from "./variables/common";
 import {JournalReader} from "./reader";
 import {
-    FirebotCommitCrimeEvent,
-    FirebotDiedEvent,
-    FirebotHeatDamageEvent,
-    FirebotInterdictedEvent,
-    FirebotInterdictionEvent,
-    FirebotShieldStateEvent
-} from "./events/combat";
-import {
-    FirebotApproachBodyEvent, FirebotApproachSettlementEvent, FirebotDisembarkEvent,
-    FirebotDockedEvent, FirebotDockSRVEvent, FirebotEmbarkEvent,
-    FirebotFSDJumpEvent,
-    FirebotLaunchSRVEvent, FirebotLaunchVesselEvent,
-    FirebotLiftoffEvent, FirebotScreenshotEvent,
-    FirebotStartJumpEvent, FirebotSupercruiseEntryEvent, FirebotSupercruiseExitEvent, FirebotTouchdownEvent,
-    FirebotUndockedEvent
-} from "./events/travel";
-import {CurrentJumpSystemNameVariable, CurrentJumpSystemStarClassVariable} from "./variables/travel";
-import {EVENT_SOURCE_ID} from "./constants";
-import {CommittedCrimeTypeVariable, KilledByVariable, ShieldStateVariable} from "./variables/combat";
-import {JournalEventType} from "./journal-events";
-import {InterdictionEvent} from "./journal-events/combat";
-import {
-    FirebotLocationEvent,
-    FirebotSelfDestructEvent,
-    FirebotWingAddEvent,
-    FirebotWingInviteEvent, FirebotWingJoinEvent, FirebotWingLeaveEvent
-} from "./events/common";
-import {DockSRVEvent} from "./journal-events/travel";
-import {
-    FirebotDockingCancelledEvent,
-    FirebotDockingDeniedEvent,
-    FirebotDockingGrantedEvent,
-    FirebotDockingRequestedEvent, FirebotDockingTimeoutEvent
-} from "./events/station-service";
-import {DockingDeniedReasonVariable} from "./variables/station-service";
-import {EventFilters} from "./event-filters";
-// const journalReader = new JournalReader();
+    NavRouteCurrentIndexVariable,
+    NavRouteDestinationVariable,
+    NavRouteJumpsRemainingVariable,
+    NavRouteJumpsTotalVariable, NavRouteNextSystemVariable, NavRouteOriginVariable, NavRouteSystemsVariable
+} from "./variables/navroute";
+import {FriendsEvent} from "./events/friends";
+import {CommanderEvent} from "./events/commander";
+import {WingAddEvent} from "./events/wingadd";
+import {CommitCrimeEvent} from "./events/commitcrime";
+import {DiedEvent} from "./events/died";
+import {ShieldStateEvent} from "./events/shieldstate";
+import {WingJoinEvent} from "./events/wingjoin";
+import {WingInviteEvent} from "./events/winginvite";
+import {WingLeaveEvent} from "./events/wingleave";
+import {HeatWarningEvent} from "./events/heatwarning";
+import {HeatDamageEvent} from "./events/heatdamage";
+import {InterdictionEvent} from "./events/interdiction";
+import {InterdictedEvent} from "./events/interdicted";
+import {SelfDestructEvent} from "./events/selfdestruct";
+import {ScanEvent} from "./events/scan";
+import {DockingRequestedEvent} from "./events/dockingrequested";
+import {DockingGrantedEvent} from "./events/dockinggranted";
+import {DockingDeniedEvent} from "./events/dockingdenied";
+import {DockingCancelledEvent} from "./events/dockingcancelled";
+import {DockingTimeoutEvent} from "./events/dockingtimeout";
+import {StartJumpEvent} from "./events/startjump";
+import {FSDJumpEvent} from "./events/fsdjump";
+import {LocationEvent} from "./events/location";
+import {UndockedEvent} from "./events/undocked";
+import {DockedEvent} from "./events/docked";
+import {NavRouteClearEvent} from "./events/navrouteclear";
+import {NavRouteEvent} from "./events/navroute";
+import {SupercruiseEntryEvent} from "./events/supercruiseentry";
+import {SupercruiseExitEvent} from "./events/supercruiseexit";
+import {ApproachBodyEvent} from "./events/approachbody";
+import {ApproachSettlementEvent} from "./events/approachsettlement";
+import {TouchdownEvent} from "./events/touchdown";
+import {DisembarkEvent} from "./events/disembark";
+import {EmbarkEvent} from "./events/embark";
+import {LaunchSRVEvent} from "./events/launchsrv";
+import {LaunchVesselEvent} from "./events/launchvessel";
+import {DockSRVEvent} from "./events/docksrv";
+import {LiftoffEvent} from "./events/liftoff";
+import {ScreenshotEvent} from "./events/screenshot";
+import {GameModeChangeEvent} from "./events/gamemodechange";
+
 type Params = {
     journalPath: string;
 }
@@ -77,58 +76,51 @@ const plugin: Plugin<Params> = {
         support: "https://github.com/L00Cyph3r/firebot-elite-journal-companion/issues"
     },
     registers: {
-        additionalFilterEvents: [
-            {
-                filterId: 'test',
-                events: [
-                    {
-                        eventId: FirebotStartJumpEvent.id,
-                        eventSourceId: EVENT_SOURCE_ID,
-                    }
-                ]
-            }
-        ],
         eventSources: [
             {
                 description: "Elite Dangerous Journal Companion",
                 events: [
                     // Common
-                    FirebotScreenshotEvent,
-                    FirebotLocationEvent,
-                    FirebotDiedEvent,
-                    FirebotSelfDestructEvent,
-                    FirebotWingAddEvent,
-                    FirebotWingInviteEvent,
-                    FirebotWingJoinEvent,
-                    FirebotWingLeaveEvent,
-                    // Combat
-                    FirebotCommitCrimeEvent,
-                    FirebotHeatDamageEvent,
-                    FirebotShieldStateEvent,
-                    FirebotInterdictionEvent,
-                    FirebotInterdictedEvent,
-                    // Travel
-                    FirebotStartJumpEvent,
-                    FirebotFSDJumpEvent,
-                    FirebotSupercruiseEntryEvent,
-                    FirebotSupercruiseExitEvent,
-                    FirebotApproachBodyEvent,
-                    FirebotApproachSettlementEvent,
-                    FirebotTouchdownEvent,
-                    FirebotDisembarkEvent,
-                    FirebotEmbarkEvent,
-                    FirebotLaunchSRVEvent,
-                    FirebotLaunchVesselEvent,
-                    FirebotDockSRVEvent,
-                    FirebotLiftoffEvent,
-                    FirebotDockedEvent,
-                    FirebotUndockedEvent,
-                    // Station
-                    FirebotDockingRequestedEvent,
-                    FirebotDockingGrantedEvent,
-                    FirebotDockingDeniedEvent,
-                    FirebotDockingCancelledEvent,
-                    FirebotDockingTimeoutEvent,
+                    ApproachBodyEvent.FirebotEvent(),
+                    ApproachSettlementEvent.FirebotEvent(),
+                    CommanderEvent.FirebotEvent(),
+                    CommitCrimeEvent.FirebotEvent(),
+                    DiedEvent.FirebotEvent(),
+                    DisembarkEvent.FirebotEvent(),
+                    DockedEvent.FirebotEvent(),
+                    DockingCancelledEvent.FirebotEvent(),
+                    DockingDeniedEvent.FirebotEvent(),
+                    DockingGrantedEvent.FirebotEvent(),
+                    DockingRequestedEvent.FirebotEvent(),
+                    DockingTimeoutEvent.FirebotEvent(),
+                    DockSRVEvent.FirebotEvent(),
+                    EmbarkEvent.FirebotEvent(),
+                    FriendsEvent.FirebotEvent(),
+                    FSDJumpEvent.FirebotEvent(),
+                    GameModeChangeEvent.FirebotEvent(),
+                    HeatDamageEvent.FirebotEvent(),
+                    HeatWarningEvent.FirebotEvent(),
+                    InterdictedEvent.FirebotEvent(),
+                    InterdictionEvent.FirebotEvent(),
+                    LaunchSRVEvent.FirebotEvent(),
+                    LaunchVesselEvent.FirebotEvent(),
+                    LiftoffEvent.FirebotEvent(),
+                    LocationEvent.FirebotEvent(),
+                    NavRouteClearEvent.FirebotEvent(),
+                    NavRouteEvent.FirebotEvent(),
+                    ScanEvent.FirebotEvent(),
+                    ScreenshotEvent.FirebotEvent(),
+                    SelfDestructEvent.FirebotEvent(),
+                    ShieldStateEvent.FirebotEvent(),
+                    StartJumpEvent.FirebotEvent(),
+                    SupercruiseEntryEvent.FirebotEvent(),
+                    SupercruiseExitEvent.FirebotEvent(),
+                    TouchdownEvent.FirebotEvent(),
+                    UndockedEvent.FirebotEvent(),
+                    WingAddEvent.FirebotEvent(),
+                    WingInviteEvent.FirebotEvent(),
+                    WingJoinEvent.FirebotEvent(),
+                    WingLeaveEvent.FirebotEvent(),
                 ],
 
                 id: "elite-dangerous-journal-companion",
@@ -136,24 +128,104 @@ const plugin: Plugin<Params> = {
             }
         ],
         filters: [
-            EventFilters.JumpTypeFilter,
-            EventFilters.IsTaxiFilter,
-            EventFilters.InterdictionIsPlayerFilter,
-            EventFilters.InterdictionSuccessFilter,
-            EventFilters.IsPlayerControlledFilter,
-            EventFilters.ShieldStateFilter,
+            ...ApproachBodyEvent.FirebotFilters(),
+            ...ApproachSettlementEvent.FirebotFilters(),
+            ...CommanderEvent.FirebotFilters(),
+            ...CommitCrimeEvent.FirebotFilters(),
+            ...DiedEvent.FirebotFilters(),
+            ...DisembarkEvent.FirebotFilters(),
+            ...DockedEvent.FirebotFilters(),
+            ...DockingCancelledEvent.FirebotFilters(),
+            ...DockingDeniedEvent.FirebotFilters(),
+            ...DockingGrantedEvent.FirebotFilters(),
+            ...DockingRequestedEvent.FirebotFilters(),
+            ...DockingTimeoutEvent.FirebotFilters(),
+            ...DockSRVEvent.FirebotFilters(),
+            ...EmbarkEvent.FirebotFilters(),
+            ...FriendsEvent.FirebotFilters(),
+            ...FSDJumpEvent.FirebotFilters(),
+            ...GameModeChangeEvent.FirebotFilters(),
+            ...HeatDamageEvent.FirebotFilters(),
+            ...HeatWarningEvent.FirebotFilters(),
+            ...InterdictedEvent.FirebotFilters(),
+            ...InterdictionEvent.FirebotFilters(),
+            ...LaunchSRVEvent.FirebotFilters(),
+            ...LaunchVesselEvent.FirebotFilters(),
+            ...LiftoffEvent.FirebotFilters(),
+            ...LocationEvent.FirebotFilters(),
+            ...NavRouteClearEvent.FirebotFilters(),
+            ...NavRouteEvent.FirebotFilters(),
+            ...ScanEvent.FirebotFilters(),
+            ...ScreenshotEvent.FirebotFilters(),
+            ...SelfDestructEvent.FirebotFilters(),
+            ...ShieldStateEvent.FirebotFilters(),
+            ...StartJumpEvent.FirebotFilters(),
+            ...SupercruiseEntryEvent.FirebotFilters(),
+            ...SupercruiseExitEvent.FirebotFilters(),
+            ...TouchdownEvent.FirebotFilters(),
+            ...UndockedEvent.FirebotFilters(),
+            ...WingAddEvent.FirebotFilters(),
+            ...WingInviteEvent.FirebotFilters(),
+            ...WingJoinEvent.FirebotFilters(),
+            ...WingLeaveEvent.FirebotFilters(),
         ],
         variables: [
             CommanderNameVariable.getVariable(),
             SystemNameVariable.getVariable(),
-            CurrentJumpSystemNameVariable.getVariable(),
-            CurrentJumpSystemStarClassVariable.getVariable(),
-            ShieldStateVariable.getVariable(),
-            KilledByVariable.getVariable(),
-            DockingDeniedReasonVariable.getVariable(),
-            CommittedCrimeTypeVariable.getVariable(),
-            ScreenshotFilenameVariable.getVariable(),
-            WingMemberVariable.getVariable(),
+            GameModeVariable.getVariable(),
+
+            // NavRoute
+            NavRouteOriginVariable.getVariable(),
+            NavRouteDestinationVariable.getVariable(),
+            NavRouteNextSystemVariable.getVariable(),
+            NavRouteJumpsTotalVariable.getVariable(),
+            NavRouteJumpsRemainingVariable.getVariable(),
+            NavRouteCurrentIndexVariable.getVariable(),
+            NavRouteSystemsVariable.getVariable(),
+
+            // All other events
+            ...ApproachBodyEvent.FirebotVariables(),
+            ...ApproachSettlementEvent.FirebotVariables(),
+            ...CommanderEvent.FirebotVariables(),
+            ...CommitCrimeEvent.FirebotVariables(),
+            ...DiedEvent.FirebotVariables(),
+            ...DisembarkEvent.FirebotVariables(),
+            ...DockedEvent.FirebotVariables(),
+            ...DockingCancelledEvent.FirebotVariables(),
+            ...DockingDeniedEvent.FirebotVariables(),
+            ...DockingGrantedEvent.FirebotVariables(),
+            ...DockingRequestedEvent.FirebotVariables(),
+            ...DockingTimeoutEvent.FirebotVariables(),
+            ...DockSRVEvent.FirebotVariables(),
+            ...EmbarkEvent.FirebotVariables(),
+            ...FriendsEvent.FirebotVariables(),
+            ...FSDJumpEvent.FirebotVariables(),
+            ...GameModeChangeEvent.FirebotVariables(),
+            ...HeatDamageEvent.FirebotVariables(),
+            ...HeatWarningEvent.FirebotVariables(),
+            ...InterdictedEvent.FirebotVariables(),
+            ...InterdictionEvent.FirebotVariables(),
+            ...LaunchSRVEvent.FirebotVariables(),
+            ...LaunchVesselEvent.FirebotVariables(),
+            ...LiftoffEvent.FirebotVariables(),
+            ...LocationEvent.FirebotVariables(),
+            ...NavRouteClearEvent.FirebotVariables(),
+            ...NavRouteEvent.FirebotVariables(),
+            ...ScanEvent.FirebotVariables(),
+            ...ScreenshotEvent.FirebotVariables(),
+            ...SelfDestructEvent.FirebotVariables(),
+            ...ShieldStateEvent.FirebotVariables(),
+            ...StartJumpEvent.FirebotVariables(),
+            ...SupercruiseEntryEvent.FirebotVariables(),
+            ...SupercruiseExitEvent.FirebotVariables(),
+            ...TouchdownEvent.FirebotVariables(),
+            ...UndockedEvent.FirebotVariables(),
+            ...WingAddEvent.FirebotVariables(),
+            ...WingInviteEvent.FirebotVariables(),
+            ...WingJoinEvent.FirebotVariables(),
+            ...WingLeaveEvent.FirebotVariables(),
+
+
         ]
     },
     parametersSchema: [
@@ -193,35 +265,36 @@ const plugin: Plugin<Params> = {
         } else {
             // path is set, and exists
             firebot.logger.debug(`Journal path onLoad: ${journalPath}`);
-            journalReader = new JournalReader(journalPath);
-            journalReader.start().finally(() => {
-                firebot.logger.info(`Journal reader started`);
-            });
+            try {
+                journalReader = new JournalReader(journalPath);
+                journalReader.start().finally(() => {
+                    firebot.logger.info(`Journal reader started`);
+                });
+            } catch (error) {
+                firebot.logger.error(`Error starting journal reader: ${error}`);
+            }
         }
 
     },
     onParameterUpdate: (context) => {
         let journalPath = context.parameters.journalPath;
         journalReader?.stop();
-        journalReader = new JournalReader(journalPath);
-        journalReader.start().finally(() => {
-            firebot.logger.info(`Journal reader started`);
-        });
-        firebot.logger.info(`Journal path updated to: ${journalPath}`);
+        try {
+            journalReader = new JournalReader(journalPath);
+            journalReader.start().finally(() => {
+                firebot.logger.info(`Journal reader started`);
+            });
+            firebot.logger.info(`Journal path updated to: ${journalPath}`);
+        } catch (error) {
+            firebot.logger.error(`Error updating journal path: ${error}`);
+        }
     },
-    onUnload: (context) => {
+    onUnload: (_) => {
         journalReader?.stop();
     }
 }
 
-const eventHandler: PluginEventHandler = (event: TriggeredEvent) => {
-    if (event.event.id !== 'chat-message') {
-        return;
-    }
-
-    let message = <string>event.meta.messageText;
-    firebot.logger.info(`Message received: "${message}"`);
-}
-
+// Register variables
+// plugin.registers?.variables?.concat(FriendsEvent.FirebotVariables());
 
 export default plugin;
